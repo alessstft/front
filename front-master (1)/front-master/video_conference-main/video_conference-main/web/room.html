@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Видеоконференция - Комната</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <!-- Загружаем LiveKit SDK перед основным скриптом -->
+    <script>
+      // Функция загрузки скрипта с Promise
+      window.loadLiveKitScript = function() {
+        return new Promise((resolve, reject) => {
+          // Проверяем, не загружен ли уже
+          if (window.LiveKitClient || window.LiveKit || (typeof LiveKitClient !== "undefined")) {
+            console.log("LiveKit уже загружен");
+            resolve();
+            return;
+          }
+
+          const script = document.createElement('script');
+          script.src = 'https://unpkg.com/livekit-client@2.8.1/dist/livekit-client.umd.js';
+          script.async = false;
+          script.defer = false;
+          
+          script.onload = function() {
+            console.log("LiveKit SDK загружен с unpkg");
+            // Даем время на инициализацию
+            setTimeout(() => {
+              // Проверяем все возможные варианты
+              const sdk = window.LiveKitClient || window.LiveKit || (typeof LiveKitClient !== "undefined" ? LiveKitClient : null);
+              if (sdk) {
+                console.log("LiveKit SDK найден после загрузки:", sdk);
+                resolve();
+              } else {
+                console.warn("LiveKit SDK загружен, но глобальная переменная не найдена. Пробуем альтернативный CDN...");
+                // Пробуем альтернативный CDN
+                loadAlternativeCDN().then(resolve).catch(reject);
+              }
+            }, 100);
+          };
+          
+          script.onerror = function() {
+            console.error('Ошибка загрузки LiveKit с unpkg, пробуем альтернативный CDN...');
+            loadAlternativeCDN().then(resolve).catch(reject);
+          };
+          
+          document.head.appendChild(script);
+        });
+      };
+
+      function loadAlternativeCDN() {
+        return new Promise((resolve, reject) => {
+          const altScript = document.createElement('script');
+          altScript.src = 'https://cdn.jsdelivr.net/npm/livekit-client@2.8.1/dist/livekit-client.umd.js';
+          altScript.async = false;
+          altScript.defer = false;
+          
+          altScript.onload = function() {
+            console.log("LiveKit SDK загружен с jsdelivr");
+            setTimeout(() => {
+              const sdk = window.LiveKitClient || window.LiveKit || (typeof LiveKitClient !== "undefined" ? LiveKitClient : null);
+              if (sdk) {
+                console.log("LiveKit SDK найден после загрузки с альтернативного CDN:", sdk);
+                resolve();
+              } else {
+                reject(new Error("LiveKit SDK загружен, но глобальная переменная не найдена"));
+              }
+            }, 100);
+          };
+          
+          altScript.onerror = function() {
+            reject(new Error("Не удалось загрузить LiveKit SDK ни с одного CDN"));
+          };
+          
+          document.head.appendChild(altScript);
+        });
+      }
+
+      // Загружаем скрипт сразу
+      window.loadLiveKitScript().catch(err => {
+        console.error("Критическая ошибка загрузки LiveKit:", err);
+      });
+    </script>
+    <div class="background-aurora"></div>
+    <div class="background-noise"></div>
+
+    <div class="app-root room-root">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-text">
+            <div class="brand-title">Комната</div>
+            <div class="brand-sub" id="room-subtitle">Подключаемся...</div>
+          </div>
+          <button id="copy-room-id-btn" class="copy-id-btn" title="Копировать ID комнаты">ID</button>
+        </div>
+        <div class="top-actions">
+          <span class="status-dot"></span> Live
+        </div>
+      </header>
+
+      <section id="screen-room" class="room-screen">
+        <div id="banner-room" class="top-banner">
+          Пытаемся подключиться к комнате…
+        </div>
+
+        <div class="room-layout">
+          <!-- Стартовый вид -->
+          <div id="room-view-default" class="room-view-default">
+            <div class="room-row">
+              <div class="room-participant room-participant--me participant-me-large glass-tile">
+                <video id="local-video" autoplay muted playsinline></video>
+                <div class="room-name">Я</div>
+              </div>
+              <!-- <div class="room-participant participant-guest-large glass-tile">
+                <video id="remote-video" autoplay playsinline></video>
+                <div class="room-name">Гость</div>
+              </div> -->
+            </div>
+          </div>
+
+          <!-- Вид с чатом -->
+          <div id="room-view-chat" class="room-view-chat hidden">
+            <div class="participants-column">
+              <div class="room-participant room-participant--me participant-me-large glass-tile">
+                <video id="local-video-chat" autoplay muted playsinline></video>
+                <div class="room-name">Я</div>
+              </div>
+              <!-- <div class="room-participant participant-guest-small glass-tile">
+                <video id="remote-video-chat" autoplay playsinline></video>
+                <div class="room-name">Гость</div>
+              </div> -->
+            </div>
+
+            <div class="chat-panel glass">
+              <div class="chat-header">
+                <span>Чат комнаты</span>
+              </div>
+              <div id="chat-messages" class="chat-messages"></div>
+              <div class="chat-input-row">
+                <input
+                  id="chat-input"
+                  type="text"
+                  placeholder="Написать сообщение..."
+                />
+                <button id="chat-send" class="chat-send-btn" title="Отправить">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Вид с демонстрацией экрана -->
+          <div id="room-view-screen" class="room-view-screen hidden">
+            <div class="room-main screen-main glass-tile" id="screen-share-container">
+              <video id="screen-share-video" autoplay playsinline></video>
+              <div class="screen-share-placeholder">Демонстрация экрана</div>
+            </div>
+            <div class="participants-row">
+              <!-- <div class="room-participant glass-tile">
+                <video id="remote-video-screen" autoplay playsinline></video>
+                <div class="room-name">Гость</div>
+              </div> -->
+              <div class="room-participant room-participant--me glass-tile">
+                <video id="local-video-screen" autoplay muted playsinline></video>
+                <div class="room-name">Я</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Общие кнопки комнаты -->
+          <div class="room-controls-wrapper glass">
+            <div class="room-controls">
+              <div class="circle-btn" id="room-mic" title="Микрофон" data-tip="Включить или выключить микрофон">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Zm6-3a6 6 0 0 1-12 0M12 18v3"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+              <div class="circle-btn" id="room-camera" title="Камера" data-tip="Включить или выключить камеру">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <rect
+                    x="3"
+                    y="6"
+                    width="18"
+                    height="13"
+                    rx="2.4"
+                    stroke-width="1.7"
+                  />
+                  <circle cx="12" cy="12.5" r="3.3" stroke-width="1.7" />
+                  <path
+                    d="M9 5.2 9.7 4a1 1 0 0 1 .9-.55h2.8a1 1 0 0 1 .9.55l.7 1.2"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+              <div class="circle-btn" id="room-screen" title="Демонстрация экрана" data-tip="Поделиться экраном с участниками">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <rect
+                    x="3"
+                    y="4"
+                    width="18"
+                    height="13"
+                    rx="1.8"
+                    stroke-width="1.7"
+                  />
+                  <path
+                    d="M8 19h8M12 11v4m0-4-2 2m2-2 2 2"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+              
+              <!-- Кнопка Завершить звонок по центру -->
+              <div class="circle-btn circle-btn--hangup" id="room-leave" title="Завершить звонок" data-tip="Выйти из комнаты">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M5 15.5c1.7-1 3.9-1.5 7-1.5s5.3.5 7 1.5"
+                    stroke="#fff"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+              
+              <div class="small-rect" id="room-chat" title="Чат" data-tip="Открыть чат с участниками">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M6 17.5 4 20V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H8"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+              <div class="small-rect" id="room-settings" title="Настройки" data-tip="Открыть настройки">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M12 1v6m0 6v6M5.64 5.64l4.24 4.24m4.24 4.24l4.24 4.24M1 12h6m6 0h6M5.64 18.36l4.24-4.24m4.24-4.24l4.24-4.24"/>
+                </svg>
+              </div>
+              <div class="small-rect" id="room-participants" title="Участники" data-tip="Список участников и ID комнаты">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Модальное окно выбора устройств -->
+    <div id="device-settings-modal" class="modal-backdrop hidden">
+      <div class="modal glass">
+        <div class="modal-title">Выбор устройств</div>
+        <div class="modal-content">
+          <div class="device-select-group">
+            <label class="device-label">Камера:</label>
+            <select id="camera-select" class="device-select">
+              <option value="">Загрузка...</option>
+            </select>
+          </div>
+          <div class="device-select-group">
+            <label class="device-label">Микрофон:</label>
+            <select id="microphone-select" class="device-select">
+              <option value="">Загрузка...</option>
+            </select>
+          </div>
+          <div class="device-select-group">
+            <label class="device-label">Динамики:</label>
+            <select id="speaker-select" class="device-select">
+              <option value="">Загрузка...</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-btn modal-btn--secondary" id="device-settings-cancel">Отмена</button>
+          <button class="modal-btn modal-btn--primary" id="device-settings-apply">Применить</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="js/room.js" defer></script>
+  </body>
+</html>
+
