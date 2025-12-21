@@ -15,7 +15,7 @@ function getAccessToken() {
 }
 
 btnRegisterMain.addEventListener("click", () => {
-  window.location.href = "register.html";
+  window.location.href = "CreateRoom.html";
 });
 
 btnLoginMain.addEventListener("click", async () => {

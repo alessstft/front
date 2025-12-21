@@ -34,7 +34,7 @@ usernameInput.addEventListener("input", updateRegisterButtonState);
 updateRegisterButtonState();
 
 btnBack.addEventListener("click", () => {
-  window.location.href = "index.html";
+  window.location.href = "MainMenu.html";
 });
 
 btnRegister.addEventListener("click", async () => {

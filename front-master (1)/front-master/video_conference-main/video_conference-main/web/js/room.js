@@ -131,7 +131,7 @@ async function initRoom() {
   const token = getAccessToken();
   if (!token) {
     alert("Необходимо войти в систему");
-    window.location.href = "index.html";
+    window.location.href = "MainMenu.html";
     return;
   }
 
@@ -1388,7 +1388,7 @@ btnRoomLeave.addEventListener("click", async () => {
     }
   }
 
-  window.location.href = "index.html";
+  window.location.href = "MainMenu.html";
 });
 
 // Функция ожидания загрузки LiveKit SDK
